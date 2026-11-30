@@ -494,8 +494,10 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       }
       default:
         for (const transaction of selected) {
-          if (transaction.transferId && transfersLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
-          else if (transaction.transferId ? legsOf(transaction.transferId).some((leg) => leg.isReconciled) : transaction.isReconciled) refuse(transaction.id, 'reconciled')
+          if (transaction.transferId) {
+            if (transfersLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
+            else if (legsOf(transaction.transferId).some((leg) => leg.isReconciled)) refuse(transaction.id, 'reconciled')
+          } else if (transaction.isReconciled) refuse(transaction.id, 'reconciled')
         }
         act = (transaction) => (transaction.transferId ? removeTransfer(transaction.transferId) : find(transaction.id) && remove(transaction))
     }
