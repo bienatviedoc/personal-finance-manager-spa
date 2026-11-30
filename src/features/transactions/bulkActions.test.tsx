@@ -326,15 +326,18 @@ describe('bulk actions', () => {
     await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'delete', filter: {} }]))
   })
 
-  it('unselecting every row of all of them clears the selection', async () => {
+  it('unselecting every row of all of them clears the selection: none selected, not all of them partly', async () => {
     fakeApis(shopping)
     const { user } = renderApp('/transactions')
 
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
+    const selectAll = await screen.findByRole('checkbox', { name: 'Select all 3 transactions' })
+    await user.click(selectAll)
     for (const name of ['Co.op Mart', 'Grab', 'Payroll']) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
 
     expect(screen.queryByRole('region', { name: 'Selected transactions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Select all 3 transactions' })).not.toBeChecked()
+    expect(selectAll).not.toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    for (const name of ['Co.op Mart', 'Grab', 'Payroll']) expect(screen.getByRole('checkbox', { name: `Select ${name}` })).not.toBeChecked()
   })
 
   it('say so with a way to try again when the request fails', async () => {
