@@ -371,3 +371,54 @@ describe('bulk actions', () => {
     ])
   })
 })
+
+describe('bulk actions on all of them with rows left out', () => {
+  const groceries = (payees: string[]): Parameters<typeof fakeTransactionsApi>[0] =>
+    payees.map((payee) => ({ type: 'expense' as const, accountId: everyday, amount: '1000.00', date: '2026-11-02', categoryId: 'c-groceries', payee }))
+
+  async function editCategory(user: ReturnType<typeof renderApp>['user'], payee: string, category: string) {
+    await user.click(screen.getByRole('button', { name: `Edit ${payee}` }))
+    const drawer = within(await screen.findByRole('dialog', { name: 'Edit transaction' }))
+    await user.clear(drawer.getByLabelText('Category'))
+    await user.type(drawer.getByLabelText('Category'), `${category}{Enter}`)
+    await user.click(drawer.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+
+  it('count only what passes the filters once a row left out is edited so it no longer does, and send it no more', async () => {
+    const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Bach Hoa Xanh' }))
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    await editCategory(user, 'Bach Hoa Xanh', 'transp')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    await user.type(bar().getByLabelText('Tag'), 'weekly')
+    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
+  })
+
+  it('count only what passes once a row left out no longer does, with pages after it not loaded', async () => {
+    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
+    window.innerHeight = 768
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 58' }))
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await editCategory(user, 'Shop 59', 'transp')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await user.type(bar().getByLabelText('Tag'), 'weekly')
+    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    const shop58 = transactionsApi.transactions.find((transaction) => transaction.payee === 'Shop 58')!
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop58.id], tag: 'weekly' }]),
+    )
+  })
+})
