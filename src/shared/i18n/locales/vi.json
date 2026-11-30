@@ -397,7 +397,8 @@
         "categoryKind": "thu nhập dùng danh mục thu nhập, chi tiêu dùng danh mục chi tiêu.",
         "reconciled": "giao dịch đã đối soát nên không thể chuyển hoặc xóa cho đến khi mở lại đối soát.",
         "otherCurrency": "giao dịch chỉ chuyển được sang tài khoản cùng loại tiền.",
-        "tooManyTags": "giao dịch đã có 20 thẻ."
+        "tooManyTags": "giao dịch đã có 20 thẻ.",
+        "otherLegLeftOut": "vế còn lại của chuyển khoản đã bị bỏ chọn, mà chuyển khoản chỉ xóa được cả hai vế: hãy bỏ chọn cả vế này, hoặc chọn lại vế kia."
       },
       "failed": "Các giao dịch đã chọn chưa được thay đổi.",
       "selectAll_one": "Chọn {{total}} giao dịch",

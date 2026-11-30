@@ -222,6 +222,27 @@ describe('bulk actions', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('3 transactions changed.')
   })
 
+  it('refuse a delete of all of them that leaves out one leg of a transfer, naming its other leg, and delete nothing', async () => {
+    const transactionsApi = fakeApis([
+      ...shopping,
+      { type: 'transferOut', accountId: everyday, amount: '10.00', date: '2026-11-01', transferId: 't-1' },
+      { type: 'transferIn', accountId: savings, amount: '10.00', date: '2026-11-01', transferId: 't-1' },
+    ])
+    const { user } = renderApp('/transactions')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 5 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Transfer in' }))
+    await user.click(bar().getByRole('button', { name: 'Delete' }))
+    await user.click(bar().getByRole('button', { name: 'Delete them' }))
+
+    expect(await bar().findByText('Nothing was changed: these transactions cannot take it.')).toBeInTheDocument()
+    const rows = within(bar().getByRole('list')).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent(/^Transfer out, .*: its other leg is unselected, and a transfer is deleted whole: unselect this one too, or select its other leg again\.$/)
+    expect(transactionsApi.deleted).toEqual([])
+    expect(transactionsApi.transactions).toHaveLength(5)
+  })
+
   it('select every transaction that passes the filters at once, loaded or not, and act on them by the filters', async () => {
     const transactionsApi = fakeApis([
       ...Array.from({ length: 60 }, (_, index) => ({
