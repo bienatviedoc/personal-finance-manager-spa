@@ -4,9 +4,15 @@ import { canBePicked, type FilteredTotal, type Transaction, type TransactionFilt
 
 /**
  * What is selected: transactions picked one by one, as they were when picked, or every one that passes the
- * filters of a view, written as `filtersKey` writes them, loaded or not, except the ones unselected since by id.
+ * filters of a view, written as `filtersKey` writes them, loaded or not, except the ones unselected since.
  */
-type Selection = { rows: Transaction[] } | { allOf: string; except: string[] }
+type Selection = { rows: Transaction[] } | { allOf: string; except: LeftOut[] }
+
+/**
+ * A transaction unselected from all of them, by id, with where the list had it: the id of the one listed next
+ * when it was unselected, if one was loaded.
+ */
+type LeftOut = { id: string; next: string | undefined }
 
 const filtersKey = (view: TransactionFilters) => JSON.stringify(bulkFilterOf(view))
 
@@ -23,12 +29,21 @@ function toggledIn<T>(list: T[], item: T, key: (item: T) => unknown = (each) => 
  *
  * @param saved The transactions of the view loaded so far that the API has, to follow what was picked as they are now.
  * @param total What the API says the view comes to: how many all of them are.
+ * @param allLoaded Whether every page of the view is loaded.
  */
-export function useSelection(view: TransactionFilters, saved: Transaction[], total: FilteredTotal | undefined) {
+export function useSelection(view: TransactionFilters, saved: Transaction[], total: FilteredTotal | undefined, allLoaded: boolean) {
   const [selection, setSelection] = useState<Selection>({ rows: [] })
   // Every transaction that passes the filters, while the view is still the one they were selected under.
   const allSelected = 'allOf' in selection && selection.allOf === filtersKey(view)
-  const except = allSelected ? selection.except : []
+  // Every one unselected is sent as left out, whatever it has become: one that still passes the filters must never
+  // be acted on, and one that no longer does is not taken anyway.
+  const except = allSelected ? selection.except.map(({ id }) => id) : []
+  // Counted off all of them while it may still pass the filters: one the list has loaded past where it was, and
+  // no longer has, no longer passes them, unless an edit moved it past the pages loaded, where the count is one too
+  // high rather than lower than what the action takes.
+  const isListed = (id: string) => saved.some((transaction) => transaction.id === id)
+  const mayStillPass = ({ id, next }: LeftOut) => isListed(id) || !(allLoaded || (next !== undefined && isListed(next)))
+  const countedOff = allSelected ? selection.except.filter(mayStillPass).length : 0
   const pickedRows = 'rows' in selection ? selection.rows : []
   // What is picked, as the list has it now where it shows it: one that has since become a leg or a refund is not.
   const picked = pickedRows.map((row) => saved.find((transaction) => transaction.id === row.id) ?? row)
@@ -45,8 +60,9 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
       setSelection((current) => {
         if ('allOf' in current && current.allOf === filtersKey(view)) {
           // Unselecting one of all of them leaves out that one only; unselecting the last clears the selection.
-          const left = toggledIn(current.except, transaction.id)
-          return left.length >= Number(total?.count ?? 0) ? { rows: [] } : { ...current, except: left }
+          const next = saved[saved.findIndex((each) => each.id === transaction.id) + 1]?.id
+          const left = toggledIn(current.except, { id: transaction.id, next }, (each) => each.id)
+          return left.filter(mayStillPass).length >= Number(total?.count ?? 0) ? { rows: [] } : { ...current, except: left }
         }
         return { rows: toggledIn('rows' in current ? current.rows : [], transaction, (row) => row.id) }
       }),
@@ -55,7 +71,7 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
     clear,
     // Marking as a transfer is offered while what was picked could become one: one or two income or expenses.
     marking: !allSelected && pickedRows.length > 0 && pickedRows.length <= 2 && pickedRows.every(canBePicked),
-    count: allSelected ? Math.max(Number(total?.count ?? 0) - except.length, 0) : pickedRows.length,
+    count: allSelected ? Math.max(Number(total?.count ?? 0) - countedOff, 0) : pickedRows.length,
     /** What is selected, as a bulk action sends it. */
     bulk: (allSelected
       ? { filter: bulkFilterOf(view), ...(except.length > 0 && { exceptTransactionIds: except }) }
