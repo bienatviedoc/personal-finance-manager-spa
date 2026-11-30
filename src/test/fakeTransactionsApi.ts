@@ -74,7 +74,8 @@ type Options = {
  * `filter` but those in `exceptTransactionIds` (only with a filter, at most 1000; an empty list is as good as none), never both, at most 1000 (a filter more pass answers 422 `bulk-selection-too-large`), all or none: when any cannot take it, it answers 409 `bulk-action-refused` listing each one
  * and why, and changes nothing. A category takes only transactions of its kind, and not a split or a leg; a
  * transaction moves only to an account in its currency, and not while reconciled or a leg; a reconciled one is not
- * deleted, and deleting a leg deletes its transfer; a transaction takes at most 20 tags.
+ * deleted, and deleting a leg deletes its transfer, so a delete by filter that leaves out one leg and selects the
+ * other is refused on the selected one (`otherLegLeftOut`); a transaction takes at most 20 tags.
  *
  * A deleted transaction is recently deleted (see the API's RecentlyDeletedTests) for 30 days, listed the last deleted
  * first, each leg of a transfer on its own; restoring one puts it back in the list and its account's balance, and
@@ -428,12 +429,16 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
     const refuse = (transactionId: string, reason: RefusedTransaction['reason']) =>
       refused.push({ transactionId, reason, message: reason, transaction: find(transactionId) ?? null })
     let selected: Transaction[]
+    // The transfers one leg of which the filter selects and the user left out; a delete is refused on the other.
+    let transfersLeftOut = new Set<string>()
     if (ids) {
       for (const id of ids.filter((id) => !find(id))) refuse(id, 'notFound')
       selected = ids.flatMap((id) => find(id) ?? [])
     } else {
       const query = new URLSearchParams(Object.entries(body.filter!).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-      selected = state.transactions.filter(passes(query)).filter((transaction) => !except.has(transaction.id))
+      const passing = state.transactions.filter(passes(query))
+      selected = passing.filter((transaction) => !except.has(transaction.id))
+      transfersLeftOut = new Set(passing.flatMap((transaction) => (except.has(transaction.id) && transaction.transferId ? [transaction.transferId] : [])))
       if (selected.length > maxBulkSelection)
         return problem(422, {
           type: 'urn:pfm:problem:bulk-selection-too-large',
@@ -489,7 +494,8 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       }
       default:
         for (const transaction of selected) {
-          if (transaction.transferId ? legsOf(transaction.transferId).some((leg) => leg.isReconciled) : transaction.isReconciled) refuse(transaction.id, 'reconciled')
+          if (transaction.transferId && transfersLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
+          else if (transaction.transferId ? legsOf(transaction.transferId).some((leg) => leg.isReconciled) : transaction.isReconciled) refuse(transaction.id, 'reconciled')
         }
         act = (transaction) => (transaction.transferId ? removeTransfer(transaction.transferId) : find(transaction.id) && remove(transaction))
     }
