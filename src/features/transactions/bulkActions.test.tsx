@@ -400,6 +400,16 @@ describe('bulk actions on all of them with rows left out', () => {
   const groceries = (payees: string[]): Parameters<typeof fakeTransactionsApi>[0] =>
     payees.map((payee) => ({ type: 'expense' as const, accountId: everyday, amount: '1000.00', date: '2026-11-02', categoryId: 'c-groceries', payee }))
 
+  /** Sixty shops passing the groceries filter, more than the first pages loaded show. */
+  function sixtyShops() {
+    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
+    window.innerHeight = 768
+    return transactionsApi
+  }
+
+  const idOf = (transactionsApi: ReturnType<typeof fakeApis>, payee: string) =>
+    transactionsApi.transactions.find((transaction) => transaction.payee === payee)!.id
+
   /** Edits one field of a row in its drawer and saves; `typed` is what is typed into it, keys included. */
   async function editField(user: ReturnType<typeof renderApp>['user'], payee: string, field: 'Category' | 'Date', typed: string) {
     await user.click(screen.getByRole('button', { name: `Edit ${payee}` }))
@@ -435,8 +445,7 @@ describe('bulk actions on all of them with rows left out', () => {
   })
 
   it('count only what passes once a row left out no longer does, with pages after it not loaded', async () => {
-    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
-    window.innerHeight = 768
+    const transactionsApi = sixtyShops()
     const { user } = renderApp('/transactions?categoryId=c-groceries')
 
     await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
@@ -449,7 +458,7 @@ describe('bulk actions on all of them with rows left out', () => {
     expect(bar().getByText('58 selected')).toBeInTheDocument()
     await user.type(bar().getByLabelText('Tag'), 'weekly')
     await user.click(bar().getByRole('button', { name: 'Add tag' }))
-    const [shop59, shop58] = ['Shop 59', 'Shop 58'].map((payee) => transactionsApi.transactions.find((transaction) => transaction.payee === payee)!.id)
+    const [shop59, shop58] = ['Shop 59', 'Shop 58'].map((payee) => idOf(transactionsApi, payee))
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
         { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop59, shop58], tag: 'weekly' },
@@ -457,9 +466,29 @@ describe('bulk actions on all of them with rows left out', () => {
     )
   })
 
+  it('count only what passes once a row left out and the row after it both no longer do, with pages after them not loaded', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await editField(user, 'Shop 59', 'Category', 'transp{Enter}')
+    await editField(user, 'Shop 58', 'Category', 'transp{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 58' })).not.toBeInTheDocument())
+    // The 58 that still pass are all selected: Shop 59 is not counted off them, though the row after it went too.
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await user.type(bar().getByLabelText('Tag'), 'weekly')
+    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Shop 59')], tag: 'weekly' },
+      ]),
+    )
+  })
+
   it('still leave out a row edited past the pages loaded that passes the filters', async () => {
-    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
-    window.innerHeight = 768
+    const transactionsApi = sixtyShops()
     const { user } = renderApp('/transactions?categoryId=c-groceries')
 
     await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))

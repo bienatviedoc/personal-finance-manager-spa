@@ -61,7 +61,8 @@ export function TransactionsPage() {
   const total = transactions.data?.pages.at(-1)?.total
   const drawer = useTransactionDrawer(items)
   const saved = items?.filter((transaction): transaction is Transaction => !isPending(transaction)) ?? []
-  const selection = useSelection(view, saved, total, transactions.data !== undefined && !transactions.hasNextPage)
+  const allLoaded = transactions.data !== undefined && !transactions.hasNextPage
+  const selection = useSelection(view, saved, total, allLoaded)
   // What the last bulk action did, said where focus lands once its panel closes with the selection.
   const [bulkDone, setBulkDone] = useState<number>()
   const bulkDoneMessage = useRef<HTMLParagraphElement>(null)
