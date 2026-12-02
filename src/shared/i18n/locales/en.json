@@ -400,7 +400,8 @@
         "categoryKind": "income takes an income category, and an expense an expense one.",
         "reconciled": "it is reconciled, so it cannot move or be deleted until its reconciliation is reopened.",
         "otherCurrency": "a transaction moves only to an account in its own currency.",
-        "tooManyTags": "it has 20 tags already."
+        "tooManyTags": "it has 20 tags already.",
+        "otherLegLeftOut": "its other leg is unselected, and a transfer is deleted whole: unselect this one too, or select its other leg again."
       },
       "failed": "The selected transactions were not changed.",
       "tooManyToSelect_one": "{{total}} transaction passes these filters, and a bulk action takes at most {{max}}. Narrow the filters to select them all.",

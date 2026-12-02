@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAccountsApi } from '@/test/fakeAccountsApi'
 import { defaultTestCategories, fakeCategoriesApi } from '@/test/fakeCategoriesApi'
 import { fakeInstitutionsApi } from '@/test/fakeInstitutionsApi'
@@ -222,6 +222,27 @@ describe('bulk actions', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('3 transactions changed.')
   })
 
+  it('refuse a delete of all of them that leaves out one leg of a transfer, naming the selected leg, and delete nothing', async () => {
+    const transactionsApi = fakeApis([
+      ...shopping,
+      { type: 'transferOut', accountId: everyday, amount: '10.00', date: '2026-11-01', transferId: 't-1' },
+      { type: 'transferIn', accountId: savings, amount: '10.00', date: '2026-11-01', transferId: 't-1' },
+    ])
+    const { user } = renderApp('/transactions')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 5 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Transfer in' }))
+    await user.click(bar().getByRole('button', { name: 'Delete' }))
+    await user.click(bar().getByRole('button', { name: 'Delete them' }))
+
+    expect(await bar().findByText('Nothing was changed: these transactions cannot take it.')).toBeInTheDocument()
+    const rows = within(bar().getByRole('list')).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent(/^Transfer out, .*: its other leg is unselected, and a transfer is deleted whole: unselect this one too, or select its other leg again\.$/)
+    expect(transactionsApi.deleted).toEqual([])
+    expect(transactionsApi.transactions).toHaveLength(5)
+  })
+
   it('select every transaction that passes the filters at once, loaded or not, and act on them by the filters', async () => {
     const transactionsApi = fakeApis([
       ...Array.from({ length: 60 }, (_, index) => ({
@@ -326,15 +347,18 @@ describe('bulk actions', () => {
     await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'delete', filter: {} }]))
   })
 
-  it('unselecting every row of all of them clears the selection', async () => {
+  it('unselecting every row of all of them clears the selection: none selected, not all of them partly', async () => {
     fakeApis(shopping)
     const { user } = renderApp('/transactions')
 
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
+    const selectAll = await screen.findByRole('checkbox', { name: 'Select all 3 transactions' })
+    await user.click(selectAll)
     for (const name of ['Co.op Mart', 'Grab', 'Payroll']) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
 
     expect(screen.queryByRole('region', { name: 'Selected transactions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Select all 3 transactions' })).not.toBeChecked()
+    expect(selectAll).not.toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    for (const name of ['Co.op Mart', 'Grab', 'Payroll']) expect(screen.getByRole('checkbox', { name: `Select ${name}` })).not.toBeChecked()
   })
 
   it('say so with a way to try again when the request fails', async () => {
@@ -369,5 +393,168 @@ describe('bulk actions', () => {
       'Select Transfer out',
       'Select all 6 transactions',
     ])
+  })
+})
+
+describe('bulk actions on all of them with rows left out', () => {
+  const groceries = (payees: string[]): Parameters<typeof fakeTransactionsApi>[0] =>
+    payees.map((payee) => ({ type: 'expense' as const, accountId: everyday, amount: '1000.00', date: '2026-11-02', categoryId: 'c-groceries', payee }))
+
+  /** Sixty shops passing the groceries filter, more than the first pages loaded show. */
+  function sixtyShops() {
+    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
+    window.innerHeight = 768
+    return transactionsApi
+  }
+
+  const idOf = (transactionsApi: ReturnType<typeof fakeApis>, payee: string) =>
+    transactionsApi.transactions.find((transaction) => transaction.payee === payee)!.id
+
+  /** Edits one field of a row in its drawer and saves; `typed` is what is typed into it, keys included. */
+  async function editField(user: ReturnType<typeof renderApp>['user'], payee: string, field: 'Category' | 'Date', typed: string) {
+    await user.click(screen.getByRole('button', { name: `Edit ${payee}` }))
+    const drawer = within(await screen.findByRole('dialog', { name: 'Edit transaction' }))
+    await user.clear(drawer.getByLabelText(field))
+    await user.type(drawer.getByLabelText(field), typed)
+    await user.click(drawer.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+
+  const rowHeight = 64
+
+  /** jsdom lays nothing out: this gives each row a height, the screen room for twelve, and the page room to scroll. */
+  function layOutRows() {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rowHeight)
+    window.innerHeight = 12 * rowHeight
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 1000 * rowHeight, configurable: true })
+  }
+
+  function scrollTo(row: number) {
+    Object.defineProperty(window, 'scrollY', { value: row * rowHeight, configurable: true })
+    fireEvent.scroll(window)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    Reflect.deleteProperty(document.documentElement, 'scrollHeight')
+  })
+
+  /** Adds the tag `weekly` to what is selected, from the bulk bar. */
+  async function addWeeklyTag(user: ReturnType<typeof renderApp>['user']) {
+    await user.type(bar().getByLabelText('Tag'), 'weekly')
+    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+  }
+
+  it('count only what passes the filters once a row left out is edited so it no longer does, and still send it as left out', async () => {
+    const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Bach Hoa Xanh' }))
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    await editField(user, 'Bach Hoa Xanh', 'Category', 'transp{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    const selectAll = screen.getByRole('checkbox', { name: 'Select all 2 transactions' })
+    expect(selectAll).toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    await addWeeklyTag(user)
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Bach Hoa Xanh')], tag: 'weekly' },
+      ]),
+    )
+  })
+
+  it('count only what passes once a row left out no longer does, with pages after it not loaded', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 58' }))
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await editField(user, 'Shop 59', 'Category', 'transp{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await addWeeklyTag(user)
+    const [shop59, shop58] = ['Shop 59', 'Shop 58'].map((payee) => idOf(transactionsApi, payee))
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop59, shop58], tag: 'weekly' },
+      ]),
+    )
+  })
+
+  it('count only what passes once a row left out and the row after it both no longer do, with pages after them not loaded', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await editField(user, 'Shop 59', 'Category', 'transp{Enter}')
+    await editField(user, 'Shop 58', 'Category', 'transp{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 58' })).not.toBeInTheDocument())
+    // The 58 that still pass are all selected: Shop 59 is not counted off them, though the row after it went too.
+    expect(bar().getByText('58 selected')).toBeInTheDocument()
+    await addWeeklyTag(user)
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Shop 59')], tag: 'weekly' },
+      ]),
+    )
+  })
+
+  it('keep a row left out that no longer passes off the count once the list is sorted again and loads from its first page', async () => {
+    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
+    layOutRows()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    // Shop 5 is listed on the second page, so a list loaded again from its first page does not reach where it was.
+    scrollTo(45)
+    await waitFor(() => expect(transactionsApi.listQueries).toHaveLength(2))
+    scrollTo(50)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Shop 5' }))
+    await editField(user, 'Shop 5', 'Category', 'transp{Enter}')
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 5' })).not.toBeInTheDocument())
+    expect(bar().getByText('59 selected')).toBeInTheDocument()
+
+    scrollTo(0)
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Oldest first')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Shop 0' })).toBeInTheDocument())
+    expect(bar().getByText('59 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select all 59 transactions' })).not.toBePartiallyChecked()
+    await addWeeklyTag(user)
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Shop 5')], tag: 'weekly' },
+      ]),
+    )
+    expect(await screen.findByText('59 transactions changed.')).toBeInTheDocument()
+  })
+
+  it('still leave out a row edited past the pages loaded that passes the filters', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await editField(user, 'Shop 59', 'Date', '2026-01-01')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
+    // The list loaded past where it was and no longer has it, so it is no longer counted off: one too high, never too low.
+    expect(bar().getByText('60 selected')).toBeInTheDocument()
+    await addWeeklyTag(user)
+    const shop59 = transactionsApi.transactions.find((transaction) => transaction.payee === 'Shop 59')!
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop59.id], tag: 'weekly' }]),
+    )
+    expect(shop59.tags).toEqual([])
   })
 })
