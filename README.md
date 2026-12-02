@@ -119,7 +119,8 @@ severity, when the image does, or when axe finds a WCAG 2.1 AA violation.
   they were selected in. Unselecting one of all of them leaves only that one out (the count goes down by one), loaded or
   not, and the others stay selected; unselecting the last clears the selection. One left out that no longer passes the
   filters (edited since, say) is no longer counted off them once the list, loaded again, has as many rows as it had
-  down to where that one was and no longer has it. Every one unselected is still sent as left out, so one that
+  down to where that one was and no longer has it, and stays so when the list loads again from its first page (sorted
+  another way, say) unless it lists that one again. Every one unselected is still sent as left out, so one that
   still passes is never acted on; one an edit or another sort moved past the pages loaded leaves the count one too
   high, never too low. With some left out, "Select all" shows as partly checked (mixed), and ticking it selects
   every one again.

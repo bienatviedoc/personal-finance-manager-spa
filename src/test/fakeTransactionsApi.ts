@@ -430,7 +430,7 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       refused.push({ transactionId, reason, message: reason, transaction: find(transactionId) ?? null })
     let selected: Transaction[]
     // The transfers one leg of which the filter selects and the user left out; a delete is refused on the other.
-    let transfersLeftOut = new Set<string>()
+    let transfersWithALegLeftOut = new Set<string>()
     if (ids) {
       for (const id of ids.filter((id) => !find(id))) refuse(id, 'notFound')
       selected = ids.flatMap((id) => find(id) ?? [])
@@ -438,7 +438,7 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       const query = new URLSearchParams(Object.entries(body.filter!).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
       const passing = state.transactions.filter(passes(query))
       selected = passing.filter((transaction) => !except.has(transaction.id))
-      transfersLeftOut = new Set(passing.flatMap((transaction) => (except.has(transaction.id) && transaction.transferId ? [transaction.transferId] : [])))
+      transfersWithALegLeftOut = new Set(passing.flatMap((transaction) => (except.has(transaction.id) && transaction.transferId ? [transaction.transferId] : [])))
       if (selected.length > maxBulkSelection)
         return problem(422, {
           type: 'urn:pfm:problem:bulk-selection-too-large',
@@ -495,7 +495,7 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       default:
         for (const transaction of selected) {
           if (transaction.transferId) {
-            if (transfersLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
+            if (transfersWithALegLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
             else if (legsOf(transaction.transferId).some((leg) => leg.isReconciled)) refuse(transaction.id, 'reconciled')
           } else if (transaction.isReconciled) refuse(transaction.id, 'reconciled')
         }

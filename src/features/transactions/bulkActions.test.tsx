@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAccountsApi } from '@/test/fakeAccountsApi'
 import { defaultTestCategories, fakeCategoriesApi } from '@/test/fakeCategoriesApi'
 import { fakeInstitutionsApi } from '@/test/fakeInstitutionsApi'
@@ -420,6 +420,32 @@ describe('bulk actions on all of them with rows left out', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   }
 
+  const rowHeight = 64
+
+  /** jsdom lays nothing out: this gives each row a height, the screen room for twelve, and the page room to scroll. */
+  function layOutRows() {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rowHeight)
+    window.innerHeight = 12 * rowHeight
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 1000 * rowHeight, configurable: true })
+  }
+
+  function scrollTo(row: number) {
+    Object.defineProperty(window, 'scrollY', { value: row * rowHeight, configurable: true })
+    fireEvent.scroll(window)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    Reflect.deleteProperty(document.documentElement, 'scrollHeight')
+  })
+
+  /** Adds the tag `weekly` to what is selected, from the bulk bar. */
+  async function addWeeklyTag(user: ReturnType<typeof renderApp>['user']) {
+    await user.type(bar().getByLabelText('Tag'), 'weekly')
+    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+  }
+
   it('count only what passes the filters once a row left out is edited so it no longer does, and still send it as left out', async () => {
     const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
     const { user } = renderApp('/transactions?categoryId=c-groceries')
@@ -434,12 +460,10 @@ describe('bulk actions on all of them with rows left out', () => {
     const selectAll = screen.getByRole('checkbox', { name: 'Select all 2 transactions' })
     expect(selectAll).toBeChecked()
     expect(selectAll).not.toBePartiallyChecked()
-    await user.type(bar().getByLabelText('Tag'), 'weekly')
-    await user.click(bar().getByRole('button', { name: 'Add tag' }))
-    const bachHoaXanh = transactionsApi.transactions.find((transaction) => transaction.payee === 'Bach Hoa Xanh')!
+    await addWeeklyTag(user)
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
-        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [bachHoaXanh.id], tag: 'weekly' },
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Bach Hoa Xanh')], tag: 'weekly' },
       ]),
     )
   })
@@ -456,8 +480,7 @@ describe('bulk actions on all of them with rows left out', () => {
 
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
     expect(bar().getByText('58 selected')).toBeInTheDocument()
-    await user.type(bar().getByLabelText('Tag'), 'weekly')
-    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    await addWeeklyTag(user)
     const [shop59, shop58] = ['Shop 59', 'Shop 58'].map((payee) => idOf(transactionsApi, payee))
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
@@ -478,13 +501,42 @@ describe('bulk actions on all of them with rows left out', () => {
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 58' })).not.toBeInTheDocument())
     // The 58 that still pass are all selected: Shop 59 is not counted off them, though the row after it went too.
     expect(bar().getByText('58 selected')).toBeInTheDocument()
-    await user.type(bar().getByLabelText('Tag'), 'weekly')
-    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    await addWeeklyTag(user)
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
         { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Shop 59')], tag: 'weekly' },
       ]),
     )
+  })
+
+  it('keep a row left out that no longer passes off the count once the list is sorted again and loads from its first page', async () => {
+    const transactionsApi = fakeApis(groceries(Array.from({ length: 60 }, (_, index) => `Shop ${index}`)))
+    layOutRows()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    // Shop 5 is listed on the second page, so a list loaded again from its first page does not reach where it was.
+    scrollTo(45)
+    await waitFor(() => expect(transactionsApi.listQueries).toHaveLength(2))
+    scrollTo(50)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Shop 5' }))
+    await editField(user, 'Shop 5', 'Category', 'transp{Enter}')
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 5' })).not.toBeInTheDocument())
+    expect(bar().getByText('59 selected')).toBeInTheDocument()
+
+    scrollTo(0)
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Oldest first')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Shop 0' })).toBeInTheDocument())
+    expect(bar().getByText('59 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select all 59 transactions' })).not.toBePartiallyChecked()
+    await addWeeklyTag(user)
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [idOf(transactionsApi, 'Shop 5')], tag: 'weekly' },
+      ]),
+    )
+    expect(await screen.findByText('59 transactions changed.')).toBeInTheDocument()
   })
 
   it('still leave out a row edited past the pages loaded that passes the filters', async () => {
@@ -498,8 +550,7 @@ describe('bulk actions on all of them with rows left out', () => {
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
     // The list loaded past where it was and no longer has it, so it is no longer counted off: one too high, never too low.
     expect(bar().getByText('60 selected')).toBeInTheDocument()
-    await user.type(bar().getByLabelText('Tag'), 'weekly')
-    await user.click(bar().getByRole('button', { name: 'Add tag' }))
+    await addWeeklyTag(user)
     const shop59 = transactionsApi.transactions.find((transaction) => transaction.payee === 'Shop 59')!
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop59.id], tag: 'weekly' }]),
