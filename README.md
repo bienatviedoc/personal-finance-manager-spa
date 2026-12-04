@@ -124,8 +124,9 @@ severity, when the image does, or when axe finds a WCAG 2.1 AA violation.
   down to where that one was and no longer has it, and stays so when the list loads again from its first page (sorted
   another way, say) unless it lists that one again. Every one unselected is still sent as left out, so one that
   still passes is never acted on; one an edit or another sort moved past the pages loaded leaves the count one too
-  high, never too low. With some left out, "Select all" shows as partly checked (mixed), and ticking it selects
-  every one again.
+  high, never too low. "Select all" goes by what is sent, not by what is counted: as long as any row is left out,
+  even one no longer counted off (so with the count one too high), it shows as partly checked (mixed), and ticking
+  it selects every one again rather than clearing the selection.
 - **Bulk actions** (spec TXN-7; see the glossary). `BulkActions` acts on what is selected through
   `POST /transactions/bulk` (`useBulkEdit`): set the category, add or remove a tag, move to another account, or
   delete (once confirmed). Selected one by one, it sends their `transactionIds`; all of them, the view's filters as
