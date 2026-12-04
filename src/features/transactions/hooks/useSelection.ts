@@ -41,7 +41,8 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
   const exceptIds = allSelected ? selection.except.map(({ id }) => id) : []
   // Counted off all of them while it may still pass the filters: one the list has loaded past where it was, and
   // no longer has, no longer passes them, unless an edit or another sort moved it past the pages loaded, where the
-  // count is one too high rather than lower than what the action takes. Where it was is a position, not the row
+  // count is one too high rather than lower than what the action takes, and "Select all", which goes by what is sent,
+  // still shows that some are left out. Where it was is a position, not the row
   // after it, so that row leaving the list as well cannot keep it counted off.
   const positionOf = new Map(saved.map((transaction, index) => [transaction.id, index]))
   const loadedPast = (listedAt: number) => allLoaded || saved.length > listedAt
@@ -60,8 +61,8 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
 
   return {
     allSelected,
-    // All of them but some left out since that are still counted off: once none is, all of them are selected.
-    partlySelected: allSelected && countedOff > 0,
+    // All of them but some left out since, counted off or not: as long as one is sent as left out.
+    partlySelected: allSelected && exceptIds.length > 0,
     pickedRows,
     picked,
     isSelected: (id: string) => (allSelected ? !exceptIds.includes(id) : pickedRows.some((row) => row.id === id)),
@@ -78,7 +79,7 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
         return { rows: toggledIn('rows' in current ? current.rows : [], transaction, (row) => row.id) }
       }),
     // All of them but some selects every one again; all of them, none.
-    toggleAll: () => setSelection(allSelected && countedOff === 0 ? { rows: [] } : { allOf: filtersKey(view), except: [] }),
+    toggleAll: () => setSelection(allSelected && exceptIds.length === 0 ? { rows: [] } : { allOf: filtersKey(view), except: [] }),
     clear,
     // Marking as a transfer is offered while what was picked could become one: one or two income or expenses.
     marking: !allSelected && pickedRows.length > 0 && pickedRows.length <= 2 && pickedRows.every(canBePicked),
