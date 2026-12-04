@@ -42,8 +42,8 @@ export function useSelection(view: TransactionFilters, saved: Transaction[], tot
   // Counted off all of them while it may still pass the filters: one the list has loaded past where it was, and
   // no longer has, no longer passes them, unless an edit or another sort moved it past the pages loaded, where the
   // count is one too high rather than lower than what the action takes, and "Select all", which goes by what is sent,
-  // still shows that some are left out. Where it was is a position, not the row
-  // after it, so that row leaving the list as well cannot keep it counted off.
+  // still shows that some are left out. Where it was is a position, not the row after it, so that row leaving the
+  // list as well cannot keep it counted off.
   const positionOf = new Map(saved.map((transaction, index) => [transaction.id, index]))
   const loadedPast = (listedAt: number) => allLoaded || saved.length > listedAt
   const mayStillPass = ({ id, listedAt }: LeftOut) => positionOf.has(id) || (listedAt !== null && !loadedPast(listedAt))

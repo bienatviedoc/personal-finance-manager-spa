@@ -222,12 +222,20 @@ describe('the transaction list', () => {
     expect(spent.getByRole('note')).toHaveTextContent('1 expense is not converted yet and is left out of spent.')
   })
 
-  it('names the category it says the spent of in Vietnamese too', async () => {
+  it('names the filtered category in its spent label, in Vietnamese too', async () => {
     fakeApis()
     renderApp('/transactions?categoryId=c-transport', { language: 'vi' })
 
     const spent = within(await screen.findByRole('region', { name: 'Tổng của các giao dịch này' }))
     expect(spent.getByText('Đã chi trong Transport, như ngân sách tính')).toBeInTheDocument()
+  })
+
+  it('says "the category" in its spent label when the filtered category is not one it has', async () => {
+    fakeApis([{ accountId: everyday, amount: '50000.00', payee: 'Grab', categoryId: 'c-gone' }])
+    renderApp('/transactions?categoryId=c-gone')
+
+    const spent = within(await screen.findByRole('region', { name: 'Total of these transactions' }))
+    expect(spent.getByText('Spent in the category, as its budget counts it').parentElement).toHaveTextContent('Spent in the category, as its budget counts it₫50,000')
   })
 
   it('lists the legs of a transfer, which can be filtered for, and leaves them out of the income and expenses of the total', async () => {

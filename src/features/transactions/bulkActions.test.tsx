@@ -479,7 +479,8 @@ describe('bulk actions on all of them with rows left out', () => {
     await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
   }
 
-  it('count only what passes the filters once a row left out is edited so it no longer does, and still send it as left out', async () => {
+  /** Selects all three groceries but Bach Hoa Xanh, then edits it into Transport, out of the filters. */
+  async function leaveOutBachHoaXanhAndEditItOut() {
     const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
     const { user } = renderApp('/transactions?categoryId=c-groceries')
 
@@ -490,6 +491,23 @@ describe('bulk actions on all of them with rows left out', () => {
 
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
     expect(bar().getByText('2 selected')).toBeInTheDocument()
+    return { transactionsApi, user }
+  }
+
+  /** Selects all sixty shops but Shop 59. */
+  async function selectAllButShop59() {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    const selectAll = await screen.findByRole('checkbox', { name: 'Select all 60 transactions' })
+    await user.click(selectAll)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    return { transactionsApi, user, selectAll }
+  }
+
+  it('count only what passes the filters once a row left out is edited so it no longer does, and still send it as left out', async () => {
+    const { transactionsApi, user } = await leaveOutBachHoaXanhAndEditItOut()
+
     // Select all goes by what is sent, and Bach Hoa Xanh is still sent as left out.
     expect(screen.getByRole('checkbox', { name: 'Select all 2 transactions' })).toBePartiallyChecked()
     await addWeeklyTag(user)
@@ -501,14 +519,7 @@ describe('bulk actions on all of them with rows left out', () => {
   })
 
   it('keep a row left out unselected, counted off and sent as left out once it is edited out of the filters and back', async () => {
-    const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
-    const { user } = renderApp('/transactions?categoryId=c-groceries')
-
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Select Bach Hoa Xanh' }))
-    await editField(user, 'Bach Hoa Xanh', 'Category', 'transp{Enter}')
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
-    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    const { transactionsApi, user } = await leaveOutBachHoaXanhAndEditItOut()
 
     // Edited back into groceries somewhere else, it passes again once the list is loaded again, here by another edit.
     const bachHoaXanh = transactionsApi.transactions.find((transaction) => transaction.payee === 'Bach Hoa Xanh')!
@@ -625,12 +636,7 @@ describe('bulk actions on all of them with rows left out', () => {
   })
 
   it('show all of them as partly selected while a row edited past the pages loaded is left out, and select every one again from there', async () => {
-    const transactionsApi = sixtyShops()
-    const { user } = renderApp('/transactions?categoryId=c-groceries')
-
-    const selectAll = await screen.findByRole('checkbox', { name: 'Select all 60 transactions' })
-    await user.click(selectAll)
-    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    const { transactionsApi, user, selectAll } = await selectAllButShop59()
     await editField(user, 'Shop 59', 'Date', '2026-01-01')
 
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
@@ -642,11 +648,7 @@ describe('bulk actions on all of them with rows left out', () => {
   })
 
   it('show all of them as partly selected while a row sorted past the pages loaded is left out, and select every one again from there', async () => {
-    const transactionsApi = sixtyShops()
-    const { user } = renderApp('/transactions?categoryId=c-groceries')
-
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    const { transactionsApi, user } = await selectAllButShop59()
     expect(bar().getByText('59 selected')).toBeInTheDocument()
     // Oldest first, Shop 59 is listed last, past the pages loaded.
     await user.selectOptions(screen.getByLabelText('Sort by'), 'Oldest first')

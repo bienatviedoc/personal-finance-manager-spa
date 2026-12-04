@@ -20,6 +20,8 @@ export function TransactionTotal({ total, categoryName }: { total: FilteredTotal
       {total.spent && (
         <div className="space-y-1 border-b pb-2">
           <dl className="flex flex-wrap gap-1.5 tabular-nums">
+            {/* Without a name, the filtered category is not in the tree loaded (archived ones are), as for an id gone or
+                mistyped in the URL: the label then says "the category". */}
             <dt className="text-muted-foreground">{categoryName === undefined ? t('transactions.total.spent') : t('transactions.total.spentIn', { category: categoryName })}</dt>
             <dd className="font-medium">
               <Money amount={total.spent.amount} currency={total.spent.currency} />
