@@ -7,9 +7,11 @@ import type { FilteredTotal } from '../api/transactions'
  * far. The API adds them up, each currency on its own; nothing is added here. The legs of a transfer are
  * counted and are in neither income nor expenses. Filtered by a category, it first says what they spent there in
  * the base currency, as that category's budget counts it (spec BUD-8): the one figure that is the budget's spent.
+ * It names the category, as a split, though listed whole, adds only its lines there (spec TXN-3), so the total
+ * need not be the sum of the rows.
  * The totals in each currency follow under their own caption, as they are not converted and need not match it.
  */
-export function TransactionTotal({ total }: { total: FilteredTotal }) {
+export function TransactionTotal({ total, categoryName }: { total: FilteredTotal; categoryName?: string }) {
   const { t } = useTranslation()
 
   return (
@@ -18,7 +20,9 @@ export function TransactionTotal({ total }: { total: FilteredTotal }) {
       {total.spent && (
         <div className="space-y-1 border-b pb-2">
           <dl className="flex flex-wrap gap-1.5 tabular-nums">
-            <dt className="text-muted-foreground">{t('transactions.total.spent')}</dt>
+            {/* Without a name, the filtered category is not in the tree loaded (archived ones are), as for an id gone or
+                mistyped in the URL: the label then says "the category". */}
+            <dt className="text-muted-foreground">{categoryName === undefined ? t('transactions.total.spent') : t('transactions.total.spentIn', { category: categoryName })}</dt>
             <dd className="font-medium">
               <Money amount={total.spent.amount} currency={total.spent.currency} />
             </dd>

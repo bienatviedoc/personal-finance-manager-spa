@@ -75,7 +75,8 @@ type Options = {
  * and why, and changes nothing. A category takes only transactions of its kind, and not a split or a leg; a
  * transaction moves only to an account in its currency, and not while reconciled or a leg; a reconciled one is not
  * deleted, and deleting a leg deletes its transfer, so a delete by filter that leaves out one leg and selects the
- * other is refused on the selected one (`otherLegLeftOut`); a transaction takes at most 20 tags.
+ * other is refused on the selected one (`otherLegLeftOut`), or as `reconciled` when the transfer is, which comes first;
+ * a transaction takes at most 20 tags.
  *
  * A deleted transaction is recently deleted (see the API's RecentlyDeletedTests) for 30 days, listed the last deleted
  * first, each leg of a transfer on its own; restoring one puts it back in the list and its account's balance, and
@@ -495,8 +496,8 @@ export function fakeTransactionsApi(transactions: Partial<Transaction>[] = [], {
       default:
         for (const transaction of selected) {
           if (transaction.transferId) {
-            if (transfersWithALegLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
-            else if (legsOf(transaction.transferId).some((leg) => leg.isReconciled)) refuse(transaction.id, 'reconciled')
+            if (legsOf(transaction.transferId).some((leg) => leg.isReconciled)) refuse(transaction.id, 'reconciled')
+            else if (transfersWithALegLeftOut.has(transaction.transferId)) refuse(transaction.id, 'otherLegLeftOut')
           } else if (transaction.isReconciled) refuse(transaction.id, 'reconciled')
         }
         act = (transaction) => (transaction.transferId ? removeTransfer(transaction.transferId) : find(transaction.id) && remove(transaction))

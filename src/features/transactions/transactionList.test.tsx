@@ -201,7 +201,7 @@ describe('the transaction list', () => {
     await waitFor(() => expect(payees()).toEqual(['Grab refund', 'Grab', 'Aeon']))
     // The split adds only its line in Transport, and the refund is money back: 180,000 + 90,000 - 40,000.
     expect(total()).toBe(
-      '3 transactions' + 'Spent in the category, as its budget counts it₫230,000' + 'By currency, before conversion' + 'VND' + 'Income₫0' + 'Expenses₫230,000' + 'Net-₫230,000',
+      '3 transactions' + 'Spent in Transport, as its budget counts it₫230,000' + 'By currency, before conversion' + 'VND' + 'Income₫0' + 'Expenses₫230,000' + 'Net-₫230,000',
     )
   })
 
@@ -217,9 +217,25 @@ describe('the transaction list', () => {
     await waitFor(() => expect(payees()).toEqual(['Phở Thìn', 'Pizza 4P’s', 'Co.opmart']))
     const spent = within(screen.getByRole('region', { name: 'Total of these transactions' }))
     // The figure that is the budget's spent comes first, apart from the totals in each currency, which are not converted.
-    expect(spent.getByText('Spent in the category, as its budget counts it').parentElement).toHaveTextContent('Spent in the category, as its budget counts it₫215,000')
+    expect(spent.getByText('Spent in Food & drink, as its budget counts it').parentElement).toHaveTextContent('Spent in Food & drink, as its budget counts it₫215,000')
     expect(spent.getByText('By currency, before conversion')).toBeInTheDocument()
     expect(spent.getByRole('note')).toHaveTextContent('1 expense is not converted yet and is left out of spent.')
+  })
+
+  it('names the filtered category in its spent label, in Vietnamese too', async () => {
+    fakeApis()
+    renderApp('/transactions?categoryId=c-transport', { language: 'vi' })
+
+    const spent = within(await screen.findByRole('region', { name: 'Tổng của các giao dịch này' }))
+    expect(spent.getByText('Đã chi trong Transport, như ngân sách tính')).toBeInTheDocument()
+  })
+
+  it('says "the category" in its spent label when the filtered category is not one it has', async () => {
+    fakeApis([{ accountId: everyday, amount: '50000.00', payee: 'Grab', categoryId: 'c-gone' }])
+    renderApp('/transactions?categoryId=c-gone')
+
+    const spent = within(await screen.findByRole('region', { name: 'Total of these transactions' }))
+    expect(spent.getByText('Spent in the category, as its budget counts it').parentElement).toHaveTextContent('Spent in the category, as its budget counts it₫50,000')
   })
 
   it('lists the legs of a transfer, which can be filtered for, and leaves them out of the income and expenses of the total', async () => {

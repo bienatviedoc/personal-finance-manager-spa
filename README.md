@@ -67,7 +67,9 @@ severity, when the image does, or when axe finds a WCAG 2.1 AA violation.
   the list filters by one through `tag` in the address, like the other filters.
 - **The total of a filtered list is the API's** (`total` on every page: a count, and income, expenses and net in
   each currency; the legs of a transfer are counted and are in neither). `TransactionTotal` shows it; the SPA never adds up the rows it has loaded. Filtered by a category, `total.spent`
-  comes first, as the one figure that is the category's budget's spent; the totals in each currency follow under
+  comes first, as the one figure that is the category's budget's spent, under the category's name ("Spent in
+  Groceries"): a split is listed whole but adds only its lines in the category, so the total need not be the sum
+  of the rows shown; the totals in each currency follow under
   their own caption, as they are not converted and need not match it.
 - **The transaction list is virtualised** (spec section 8): `VirtualRows` keeps only the rows near the screen in
   the page, over [TanStack Virtual](https://tanstack.com/virtual), with the page itself scrolling. The next page
@@ -120,10 +122,13 @@ severity, when the image does, or when axe finds a WCAG 2.1 AA violation.
   not, and the others stay selected; unselecting the last clears the selection. One left out that no longer passes the
   filters (edited since, say) is no longer counted off them once the list, loaded again, has as many rows as it had
   down to where that one was and no longer has it, and stays so when the list loads again from its first page (sorted
-  another way, say) unless it lists that one again. Every one unselected is still sent as left out, so one that
+  another way, say) unless it lists that one again. One edited out of the filters and back in stays as the user left it:
+  unselected, counted off again once the list has it again, and sent as left out, so it is never acted on without the
+  user ticking it again. Every one unselected is still sent as left out, so one that
   still passes is never acted on; one an edit or another sort moved past the pages loaded leaves the count one too
-  high, never too low. With some left out, "Select all" shows as partly checked (mixed), and ticking it selects
-  every one again.
+  high, never too low. "Select all" goes by what is sent, not by what is counted: as long as any row is left out,
+  even one no longer counted off (so with the count one too high), it shows as partly checked (mixed), and ticking
+  it selects every one again rather than clearing the selection.
 - **Bulk actions** (spec TXN-7; see the glossary). `BulkActions` acts on what is selected through
   `POST /transactions/bulk` (`useBulkEdit`): set the category, add or remove a tag, move to another account, or
   delete (once confirmed). Selected one by one, it sends their `transactionIds`; all of them, the view's filters as
