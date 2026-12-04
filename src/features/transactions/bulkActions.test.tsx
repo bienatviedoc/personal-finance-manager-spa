@@ -467,6 +467,40 @@ describe('bulk actions on all of them with rows left out', () => {
     )
   })
 
+  it('keep a row left out unselected, counted off and sent as left out once it is edited out of the filters and back', async () => {
+    const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 3 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Bach Hoa Xanh' }))
+    await editField(user, 'Bach Hoa Xanh', 'Category', 'transp{Enter}')
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+
+    // Edited back into groceries somewhere else, it passes again once the list is loaded again, here by another edit.
+    const bachHoaXanh = transactionsApi.transactions.find((transaction) => transaction.payee === 'Bach Hoa Xanh')!
+    Object.assign(bachHoaXanh, {
+      categoryId: 'c-groceries',
+      lines: bachHoaXanh.lines.map((line) => ({ ...line, categoryId: 'c-groceries' })),
+      rowVersion: String(Number(bachHoaXanh.rowVersion) + 1),
+    })
+    await editField(user, 'WinMart', 'Date', '2026-11-01')
+
+    // Still as the user left it: unselected, counted off all of them again, and sent as left out.
+    const row = await screen.findByRole('checkbox', { name: 'Select Bach Hoa Xanh' })
+    expect(row).not.toBeChecked()
+    expect(bar().getByText('2 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select all 3 transactions' })).toBePartiallyChecked()
+    await addWeeklyTag(user)
+    await waitFor(() =>
+      expect(transactionsApi.bulkRequests).toEqual([
+        { action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [bachHoaXanh.id], tag: 'weekly' },
+      ]),
+    )
+    expect(bachHoaXanh.tags).toEqual([])
+    expect(await screen.findByText('2 transactions changed.')).toBeInTheDocument()
+  })
+
   it('count only what passes once a row left out no longer does, with pages after it not loaded', async () => {
     const transactionsApi = sixtyShops()
     const { user } = renderApp('/transactions?categoryId=c-groceries')
