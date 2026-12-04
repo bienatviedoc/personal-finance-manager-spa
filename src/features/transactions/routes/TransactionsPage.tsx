@@ -82,6 +82,8 @@ export function TransactionsPage() {
   // A transfer is between two different accounts.
   const canTransfer = open.length > 1
   const loaded = items !== undefined && accounts.data !== undefined && categories.data !== undefined
+  // The category the list is filtered by, which the total names as the one it says the spent of.
+  const filteredCategoryName = findCategory(categories.data ?? [], view.categoryId ?? null)?.name
   const canOpenDrawer = accounts.data !== undefined && categories.data !== undefined
 
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = transactions
@@ -134,7 +136,7 @@ export function TransactionsPage() {
 
       {(transactions.isError || accounts.isError || categories.isError) && <ErrorMessage>{t('transactions.errors.generic')}</ErrorMessage>}
       {!loaded && !transactions.isError && <ListSkeleton label={t('transactions.loading')} />}
-      {loaded && total && items.length > 0 && <TransactionTotal total={total} category={findCategory(categories.data ?? [], view.categoryId ?? null)?.name} />}
+      {loaded && total && items.length > 0 && <TransactionTotal total={total} categoryName={filteredCategoryName} />}
       {loaded && items.length > 0 && (
         // Every transaction the filters let through, however many pages are loaded: the API writes the file.
         <Button variant="outline" disabled={exportTransactions.isPending} onClick={exportView}>

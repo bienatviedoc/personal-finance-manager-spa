@@ -11,7 +11,7 @@ import type { FilteredTotal } from '../api/transactions'
  * need not be the sum of the rows.
  * The totals in each currency follow under their own caption, as they are not converted and need not match it.
  */
-export function TransactionTotal({ total, category }: { total: FilteredTotal; category?: string }) {
+export function TransactionTotal({ total, categoryName }: { total: FilteredTotal; categoryName?: string }) {
   const { t } = useTranslation()
 
   return (
@@ -20,7 +20,7 @@ export function TransactionTotal({ total, category }: { total: FilteredTotal; ca
       {total.spent && (
         <div className="space-y-1 border-b pb-2">
           <dl className="flex flex-wrap gap-1.5 tabular-nums">
-            <dt className="text-muted-foreground">{category === undefined ? t('transactions.total.spent') : t('transactions.total.spentIn', { category })}</dt>
+            <dt className="text-muted-foreground">{categoryName === undefined ? t('transactions.total.spent') : t('transactions.total.spentIn', { category: categoryName })}</dt>
             <dd className="font-medium">
               <Money amount={total.spent.amount} currency={total.spent.currency} />
             </dd>

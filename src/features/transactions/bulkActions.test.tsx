@@ -465,6 +465,20 @@ describe('bulk actions on all of them with rows left out', () => {
     await user.click(bar().getByRole('button', { name: 'Add tag' }))
   }
 
+  /** Ticking a partly checked Select all selects every one again: it is checked, and the action leaves out none. */
+  async function expectSelectAllToSelectEveryOneAgain(
+    user: ReturnType<typeof renderApp>['user'],
+    transactionsApi: ReturnType<typeof fakeApis>,
+    selectAll: HTMLElement,
+  ) {
+    await user.click(selectAll)
+    expect(selectAll).toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    expect(bar().getByText('60 selected')).toBeInTheDocument()
+    await addWeeklyTag(user)
+    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
+  }
+
   it('count only what passes the filters once a row left out is edited so it no longer does, and still send it as left out', async () => {
     const transactionsApi = fakeApis(groceries(['Co.op Mart', 'Bach Hoa Xanh', 'WinMart']))
     const { user } = renderApp('/transactions?categoryId=c-groceries')
@@ -624,12 +638,7 @@ describe('bulk actions on all of them with rows left out', () => {
     expect(selectAll).toBePartiallyChecked()
     expect(selectAll).not.toBeChecked()
 
-    await user.click(selectAll)
-    expect(selectAll).toBeChecked()
-    expect(selectAll).not.toBePartiallyChecked()
-    expect(bar().getByText('60 selected')).toBeInTheDocument()
-    await addWeeklyTag(user)
-    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
+    await expectSelectAllToSelectEveryOneAgain(user, transactionsApi, selectAll)
   })
 
   it('show all of them as partly selected while a row sorted past the pages loaded is left out, and select every one again from there', async () => {
@@ -651,10 +660,6 @@ describe('bulk actions on all of them with rows left out', () => {
     expect(selectAll).toBePartiallyChecked()
     expect(selectAll).not.toBeChecked()
 
-    await user.click(selectAll)
-    expect(selectAll).toBeChecked()
-    expect(selectAll).not.toBePartiallyChecked()
-    await addWeeklyTag(user)
-    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
+    await expectSelectAllToSelectEveryOneAgain(user, transactionsApi, selectAll)
   })
 })
