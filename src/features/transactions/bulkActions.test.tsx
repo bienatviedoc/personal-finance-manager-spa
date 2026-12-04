@@ -243,6 +243,25 @@ describe('bulk actions', () => {
     expect(transactionsApi.transactions).toHaveLength(5)
   })
 
+  it('refuse a delete of all of them that leaves out one leg of a reconciled transfer as reconciled, not as left out', async () => {
+    const transactionsApi = fakeApis([
+      ...shopping,
+      { type: 'transferOut', accountId: everyday, amount: '10.00', date: '2026-11-01', transferId: 't-1' },
+      { type: 'transferIn', accountId: savings, amount: '10.00', date: '2026-11-01', transferId: 't-1', isReconciled: true },
+    ])
+    const { user } = renderApp('/transactions')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 5 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Transfer in' }))
+    await user.click(bar().getByRole('button', { name: 'Delete' }))
+    await user.click(bar().getByRole('button', { name: 'Delete them' }))
+
+    const rows = within(await bar().findByRole('list')).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent(/^Transfer out, .*: it is reconciled, so it cannot move or be deleted until its reconciliation is reopened\.$/)
+    expect(transactionsApi.deleted).toEqual([])
+  })
+
   it('select every transaction that passes the filters at once, loaded or not, and act on them by the filters', async () => {
     const transactionsApi = fakeApis([
       ...Array.from({ length: 60 }, (_, index) => ({
