@@ -82,7 +82,7 @@ export function TransactionsPage() {
   // A transfer is between two different accounts.
   const canTransfer = open.length > 1
   const loaded = items !== undefined && accounts.data !== undefined && categories.data !== undefined
-  // The category the list is filtered by, which the total names as the one it says the spent of.
+  // The category the list is filtered by, which the total names in its spent label.
   const filteredCategoryName = findCategory(categories.data ?? [], view.categoryId ?? null)?.name
   const canOpenDrawer = accounts.data !== undefined && categories.data !== undefined
 
