@@ -476,9 +476,8 @@ describe('bulk actions on all of them with rows left out', () => {
 
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Bach Hoa Xanh' })).not.toBeInTheDocument())
     expect(bar().getByText('2 selected')).toBeInTheDocument()
-    const selectAll = screen.getByRole('checkbox', { name: 'Select all 2 transactions' })
-    expect(selectAll).toBeChecked()
-    expect(selectAll).not.toBePartiallyChecked()
+    // Select all goes by what is sent, and Bach Hoa Xanh is still sent as left out.
+    expect(screen.getByRole('checkbox', { name: 'Select all 2 transactions' })).toBePartiallyChecked()
     await addWeeklyTag(user)
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
@@ -548,7 +547,7 @@ describe('bulk actions on all of them with rows left out', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Shop 0' })).toBeInTheDocument())
     expect(bar().getByText('59 selected')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Select all 59 transactions' })).not.toBePartiallyChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select all 59 transactions' })).toBePartiallyChecked()
     await addWeeklyTag(user)
     await waitFor(() =>
       expect(transactionsApi.bulkRequests).toEqual([
@@ -575,5 +574,53 @@ describe('bulk actions on all of them with rows left out', () => {
       expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, exceptTransactionIds: [shop59.id], tag: 'weekly' }]),
     )
     expect(shop59.tags).toEqual([])
+  })
+
+  it('show all of them as partly selected while a row edited past the pages loaded is left out, and select every one again from there', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    const selectAll = await screen.findByRole('checkbox', { name: 'Select all 60 transactions' })
+    await user.click(selectAll)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    await editField(user, 'Shop 59', 'Date', '2026-01-01')
+
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument())
+    expect(bar().getByText('60 selected')).toBeInTheDocument()
+    expect(selectAll).toBePartiallyChecked()
+    expect(selectAll).not.toBeChecked()
+
+    await user.click(selectAll)
+    expect(selectAll).toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    expect(bar().getByText('60 selected')).toBeInTheDocument()
+    await addWeeklyTag(user)
+    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
+  })
+
+  it('show all of them as partly selected while a row sorted past the pages loaded is left out, and select every one again from there', async () => {
+    const transactionsApi = sixtyShops()
+    const { user } = renderApp('/transactions?categoryId=c-groceries')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all 60 transactions' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Shop 59' }))
+    expect(bar().getByText('59 selected')).toBeInTheDocument()
+    // Oldest first, Shop 59 is listed last, past the pages loaded.
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Oldest first')
+
+    await waitFor(() => expect(screen.getAllByRole('heading', { name: /^Shop / })[0]).toHaveTextContent('Shop 0'))
+    expect(screen.queryByRole('checkbox', { name: 'Select Shop 59' })).not.toBeInTheDocument()
+    // No longer counted off, though it still passes: one too high, never too low, and still partly selected.
+    expect(bar().getByText('60 selected')).toBeInTheDocument()
+    // The list loaded again, so Select all is looked up again.
+    const selectAll = screen.getByRole('checkbox', { name: 'Select all 60 transactions' })
+    expect(selectAll).toBePartiallyChecked()
+    expect(selectAll).not.toBeChecked()
+
+    await user.click(selectAll)
+    expect(selectAll).toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    await addWeeklyTag(user)
+    await waitFor(() => expect(transactionsApi.bulkRequests).toEqual([{ action: 'addTag', filter: { categoryId: 'c-groceries' }, tag: 'weekly' }]))
   })
 })
