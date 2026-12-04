@@ -67,7 +67,9 @@ severity, when the image does, or when axe finds a WCAG 2.1 AA violation.
   the list filters by one through `tag` in the address, like the other filters.
 - **The total of a filtered list is the API's** (`total` on every page: a count, and income, expenses and net in
   each currency; the legs of a transfer are counted and are in neither). `TransactionTotal` shows it; the SPA never adds up the rows it has loaded. Filtered by a category, `total.spent`
-  comes first, as the one figure that is the category's budget's spent; the totals in each currency follow under
+  comes first, as the one figure that is the category's budget's spent, under the category's name ("Spent in
+  Groceries"): a split is listed whole but adds only its lines in the category, so the total need not be the sum
+  of the rows shown; the totals in each currency follow under
   their own caption, as they are not converted and need not match it.
 - **The transaction list is virtualised** (spec section 8): `VirtualRows` keeps only the rows near the screen in
   the page, over [TanStack Virtual](https://tanstack.com/virtual), with the page itself scrolling. The next page

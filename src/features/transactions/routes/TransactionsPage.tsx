@@ -134,7 +134,7 @@ export function TransactionsPage() {
 
       {(transactions.isError || accounts.isError || categories.isError) && <ErrorMessage>{t('transactions.errors.generic')}</ErrorMessage>}
       {!loaded && !transactions.isError && <ListSkeleton label={t('transactions.loading')} />}
-      {loaded && total && items.length > 0 && <TransactionTotal total={total} />}
+      {loaded && total && items.length > 0 && <TransactionTotal total={total} category={findCategory(categories.data ?? [], view.categoryId ?? null)?.name} />}
       {loaded && items.length > 0 && (
         // Every transaction the filters let through, however many pages are loaded: the API writes the file.
         <Button variant="outline" disabled={exportTransactions.isPending} onClick={exportView}>
